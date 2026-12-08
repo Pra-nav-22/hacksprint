@@ -1,96 +1,89 @@
-# AgriAI Field Console
+# INTEGRATED ENVIRONMENT INTELLIGENCE AND PRECISION AGRICULTURAL SYSTEM
 
-AgriAI Field Console is a React and Vite prototype for integrated environmental intelligence and precision agriculture. It provides an eight-step guided workflow for field information, weather, soil, crop scanning, diagnosis, recommendations, and a final dashboard.
+## Problem Statement
+Farmers often use separate tools for weather forecasting, soil monitoring,
+irrigation, crop tracking and disease detection. These disconnected systems
+make it difficult to combine environmental and crop-health information into
+one clear, timely decision. Farmers therefore need better support for
+reducing resource waste, detecting crop stress early and improving yields.
 
-## Features
+## Description
+The AgriAI Field Console is a web-based prototype for integrated agricultural
+decision support. It uses an eight-step workflow to collect field and crop
+details, display weather and soil conditions, receive a crop image, analyze
+leaf tissue, identify a possible diagnosis and provide irrigation and
+crop-care recommendations in a farmer-friendly dashboard.
 
+The prototype combines browser-based visual analysis with a guided interface.
+It also links weather, soil and crop-health factors when determining stress
+and risk, rather than presenting these factors as isolated observations.
+
+## Key Features
+- Guided eight-step field-console workflow
 - Crop and farm-location selection
-- Weather and soil information
-- Crop image upload and preview
-- Computer-vision analysis prototype
-- Diagnosis and agricultural recommendations
-- Responsive field-console dashboard
+- Simulated weather display and environmental risk indicators
+- Soil moisture, pH and NPK information
+- Leaf-image upload and sample-scan option
+- Pixel-based browser analysis of uploaded crop images
+- Disease and crop-stress diagnosis with confidence and severity
+- Irrigation, crop-care and follow-up recommendations
+- Consolidated results dashboard with crop-health alerts
+- Responsive interface for desktop and mobile browsers
 
-## Project Structure
+## Technologies Used
+- Frontend: React 19 and JavaScript
+- Build tool: Vite 8
+- Styling: Tailwind CSS 4 and CSS
+- Icons: Lucide React
+- Image processing: Browser Canvas API
+- Package manager: npm
+- AI concept areas: computer vision, machine learning and environmental analytics
 
-```text
-agri-ai-field-console/
-├── public/
-│   ├── favicon.svg
-│   └── icons.svg
-├── src/
-│   ├── assets/
-│   │   └── hero.png
-│   ├── AgriAIPrototype.jsx
-│   ├── App.jsx
-│   ├── App.css
-│   ├── index.css
-│   └── main.jsx
-├── index.html
-├── package.json
-├── package-lock.json
-└── vite.config.js
-```
-
-## Prerequisites
-
-- Node.js 20 or newer
+## Tools Used
+- Visual Studio Code
+- Git and GitHub
 - npm
+- Oxlint
+- Modern web browser for testing
 
-## Installation
+## Team Members
+Team ID: 50
 
-```powershell
-cd C:\Hackathon\agri-ai-field-console
-npm install
-```
+| Name | Roll Number | Role |
+|---|---|---|
+| VISHWA PRANAV D | 7376252IT381 | Team lead, project management and system architecture |
+| GOKULNAATH R R | 7376252IT166 | AI/ML model development, prediction and evaluation |
+| GOKUL KANNA M | 7376252IT162 | Computer vision, image processing and disease classification |
+| DHARSHINI U | 7376252IT147 | IoT, sensors, data collection and preprocessing |
+| PRARTHANA A | 7376252BT179 | Full-stack development, dashboard and AI integration |
+| SUGIRTHA A V | 7376252AL230 | Research, UI/UX design, documentation and demo preparation |
 
-## Run the Application
+## How to Run
+1. Clone the repository:
+   ```powershell
+   git clone https://github.com/Pra-nav-22/hacksprint.git
+   cd hacksprint
+   ```
+2. Install dependencies:
+   ```powershell
+   npm install
+   ```
+3. Start the development server:
+   ```powershell
+   npm run dev
+   ```
+4. Open the local address printed in the terminal, usually
+   `http://localhost:5173/`.
 
-```powershell
-npm run dev
-```
-
-Open `http://localhost:5173/` in a browser.
-
-To expose the app on the local network:
-
-```powershell
-npm run dev -- --host 0.0.0.0
-```
-
-## Build for Production
-
-```powershell
-npm run build
-```
-
-Production output is created in `dist/`.
-
-## Preview the Production Build
-
-```powershell
-npm run preview
-```
-
-## Run Validation
+To validate the source:
 
 ```powershell
 npm run lint
 ```
 
-## Main Source Files
+To create and preview a production build:
 
-- `src/main.jsx` — React application entry point
-- `src/App.jsx` — renders the AgriAI prototype
-- `src/AgriAIPrototype.jsx` — main eight-step interface
-- `src/index.css` — global styles
-- `src/App.css` — application styles
-- `public/` — static icons and favicon
-
-## Technology Stack
-
-- React 19
-- Vite 8
-- Tailwind CSS 4
-- Lucide React
-- Oxlint
+```powershell
+npm run build
+npm run preview
+```
