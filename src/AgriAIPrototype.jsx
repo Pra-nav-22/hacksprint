@@ -9,15 +9,20 @@ import {
   Droplets,
   ExternalLink,
   Gauge,
+  ImagePlus,
   Leaf,
+  LoaderCircle,
   LocateFixed,
   MapPin,
   RefreshCw,
   Save,
   Sprout,
   ThermometerSun,
+  Trash2,
+  Upload,
   Wind,
 } from "lucide-react";
+import { parseSoilModel } from "./soil-data.js";
 import "./AgriAIPrototype.css";
 
 const STORAGE_KEY = "agriai-field-profile-v2";
@@ -316,31 +321,6 @@ function finiteNumber(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function getModelValue(layer) {
-  const value = layer?.depths?.[0]?.values?.mean;
-  if (value === null || value === undefined) return null;
-  return Number(value) / Number(layer.unit_measure?.d_factor || 1);
-}
-
-function parseSoilModel(properties, latitude, longitude) {
-  const layers = properties?.layers || [];
-  const findLayer = (name) => layers.find((layer) => layer.name === name);
-  const value = (name) => getModelValue(findLayer(name));
-  const ph = value("phh2o");
-  return {
-    ph,
-    organicCarbon: value("soc"),
-    nitrogen: value("nitrogen"),
-    clay: value("clay"),
-    sand: value("sand"),
-    silt: value("silt"),
-    sampleLatitude: latitude,
-    sampleLongitude: longitude,
-    available: [ph, value("soc"), value("clay"), value("sand"), value("silt")]
-      .some((item) => item !== null && Number.isFinite(item)),
-  };
-}
-
 async function fetchWeather(latitude, longitude, signal) {
   const params = new URLSearchParams({
     latitude: String(latitude),
@@ -385,7 +365,7 @@ async function fetchSoilAt(latitude, longitude, signal) {
   const timeoutId = setTimeout(() => {
     timedOut = true;
     requestController.abort();
-  }, 10000);
+  }, 20000);
   const abortRequest = () => requestController.abort();
   if (signal) {
     if (signal.aborted) abortRequest();
@@ -406,14 +386,13 @@ async function fetchSoilAt(latitude, longitude, signal) {
 }
 
 async function fetchRegionalSoil(latitude, longitude, signal) {
-  let exactEstimate = null;
-  let exactError = null;
-  try {
-    exactEstimate = await fetchSoilAt(latitude, longitude, signal);
-    if (exactEstimate.available) return exactEstimate;
-  } catch (error) {
-    if (error.name === "AbortError") throw error;
-    exactError = error;
+  const exactEstimate = await fetchSoilAt(latitude, longitude, signal);
+  if (exactEstimate.available) {
+    return {
+      ...exactEstimate,
+      requestedLatitude: latitude,
+      requestedLongitude: longitude,
+    };
   }
 
   const latitudeOffset = 0.01;
@@ -443,12 +422,22 @@ async function fetchRegionalSoil(latitude, longitude, signal) {
     }))
     .sort((a, b) => a.distanceKm - b.distanceKm);
 
-  if (availableEstimates.length) return { ...availableEstimates[0], isNearbyEstimate: true };
+  if (availableEstimates.length) {
+    return {
+      ...availableEstimates[0],
+      isNearbyEstimate: true,
+      requestedLatitude: latitude,
+      requestedLongitude: longitude,
+    };
+  }
 
   const serviceError = nearbyEstimates.find((estimate) => estimate.error)?.error;
   if (serviceError) throw serviceError;
-  if (exactError) throw exactError;
-  return exactEstimate;
+  return {
+    ...exactEstimate,
+    requestedLatitude: latitude,
+    requestedLongitude: longitude,
+  };
 }
 
 function weatherDescription(code) {
@@ -635,7 +624,7 @@ export default function AgriAIPrototype() {
     fetchRegionalSoil(coordinates.latitude, coordinates.longitude, controller.signal)
       .then((result) => {
         setSoil(result);
-        if (!result.available) setSoilError("No SoilGrids estimate was found at or near this coordinate. Enter values from a field soil test.");
+        setSoilError(result.available ? "" : "No SoilGrids estimate was found at or near this coordinate. Enter values from a field soil test.");
       })
       .catch((error) => {
         if (error.name !== "AbortError") setSoilError(error.message || "Could not load regional soil estimates.");
@@ -647,7 +636,9 @@ export default function AgriAIPrototype() {
   }, [coordinates]);
 
   const rankedCrops = useMemo(() => scoreCrops(profile, weather), [profile, weather]);
-  const assessment = useMemo(() => getAssessment(profile, soil || {}, weather), [profile, soil, weather]);
+  const currentSoil = soil?.requestedLatitude === coordinates.latitude
+    && soil?.requestedLongitude === coordinates.longitude ? soil : null;
+  const assessment = useMemo(() => getAssessment(profile, currentSoil || {}, weather), [profile, currentSoil, weather]);
   const hasEnvironmentalAlerts = assessment.some((item) => item.level !== "good");
   const altitude = finiteNumber(profile.altitude);
   const fieldLatitude = finiteNumber(profile.latitude);
@@ -655,16 +646,23 @@ export default function AgriAIPrototype() {
   const canAssess = altitude !== null && profile.waterSource !== ""
     && fieldLatitude !== null && fieldLatitude >= -90 && fieldLatitude <= 90
     && fieldLongitude !== null && fieldLongitude >= -180 && fieldLongitude <= 180;
-  const soilPhValue = finiteNumber(profile.soilPh) ?? soil?.ph ?? null;
+  const soilPhValue = finiteNumber(profile.soilPh) ?? currentSoil?.ph ?? null;
   const locationTitle = profile.locationSource === "device"
     ? "Current device location"
     : `${profile.village || "Add village"}, ${profile.district || "Add district"}`;
+
+  function resetRegionalSoil() {
+    setSoil(null);
+    setSoilError("");
+    setSoilLoading(true);
+  }
 
   function updateField(key) {
     return (event) => {
       const nextProfile = { ...profile, [key]: event.target.value };
       if (key === "altitude") nextProfile.altitudeSource = "manual";
       if (key === "latitude" || key === "longitude") {
+        resetRegionalSoil();
         nextProfile.locationSource = "manual";
         if (profile.altitudeSource !== "manual") {
           nextProfile.altitude = "";
@@ -706,6 +704,7 @@ export default function AgriAIPrototype() {
       altitudeSource: "regional-reference",
       locationSource: "regional-reference",
     };
+    resetRegionalSoil();
     setProfile(nextProfile);
     setAssessmentReady(false);
     setLocationMessage(`${reference.name} reference selected. This is a regional reference point, not your exact field GPS.`);
@@ -725,6 +724,7 @@ export default function AgriAIPrototype() {
         const latitude = coords.latitude.toFixed(6);
         const longitude = coords.longitude.toFixed(6);
         const nextProfile = { ...profile, latitude, longitude, locationSource: "device" };
+        resetRegionalSoil();
         setProfile(nextProfile);
         setAssessmentReady(false);
         setLocationMessage("Location found. Looking up terrain elevation…");
@@ -897,33 +897,33 @@ export default function AgriAIPrototype() {
             <div><span className="eyebrow">03 / SOIL PROFILE</span><h2 id="soil-heading">Regional soil context</h2></div>
             <span className="data-tag">0–5 cm model</span>
           </div>
-          {soil?.available ? (
+          {currentSoil?.available ? (
             <>
               <div className="soil-stat-grid">
-                <SoilStat label={soil.isNearbyEstimate ? "Nearby model pH" : "Model pH"} value={soil.ph === null ? "—" : fmt(soil.ph)} />
-                <SoilStat label="Organic carbon" value={soil.organicCarbon === null ? "—" : `${fmt(soil.organicCarbon)} g/kg`} />
-                <SoilStat label="Nitrogen" value={soil.nitrogen === null ? "—" : `${fmt(soil.nitrogen, 2)} g/kg`} />
-                <SoilStat label="Clay" value={soil.clay === null ? "—" : `${fmt(soil.clay)}%`} />
-                <SoilStat label="Silt" value={soil.silt === null ? "—" : `${fmt(soil.silt)}%`} />
-                <SoilStat label="Sand" value={soil.sand === null ? "—" : `${fmt(soil.sand)}%`} />
+                <SoilStat label={currentSoil.isNearbyEstimate ? "Nearby model pH" : "Model pH"} value={currentSoil.ph === null ? "—" : fmt(currentSoil.ph)} />
+                <SoilStat label="Organic carbon" value={currentSoil.organicCarbon === null ? "—" : `${fmt(currentSoil.organicCarbon)} g/kg`} />
+                <SoilStat label="Nitrogen" value={currentSoil.nitrogen === null ? "—" : `${fmt(currentSoil.nitrogen, 2)} g/kg`} />
+                <SoilStat label="Clay" value={currentSoil.clay === null ? "—" : `${fmt(currentSoil.clay)}%`} />
+                <SoilStat label="Silt" value={currentSoil.silt === null ? "—" : `${fmt(currentSoil.silt)}%`} />
+                <SoilStat label="Sand" value={currentSoil.sand === null ? "—" : `${fmt(currentSoil.sand)}%`} />
               </div>
               <div className="source-line">
-                {soil.isNearbyEstimate
-                  ? `Nearest SoilGrids model point: ${fmt(soil.sampleLatitude, 4)}°, ${fmt(soil.sampleLongitude, 4)}° (${soil.distanceKm.toFixed(1)} km away); not field-specific · `
+                {currentSoil.isNearbyEstimate
+                  ? `Nearest SoilGrids model point: ${fmt(currentSoil.sampleLatitude, 4)}°, ${fmt(currentSoil.sampleLongitude, 4)}° (${currentSoil.distanceKm.toFixed(1)} km away); not field-specific · `
                   : "SoilGrids model at entered coordinates; not a field test · "}
                 <a href="https://www.isric.org/explore/soilgrids" target="_blank" rel="noreferrer">ISRIC SoilGrids <ExternalLink size={11} /></a>
               </div>
             </>
           ) : (
             <div className="empty-data soil-empty">
-              <p>{soilLoading ? "Checking regional and nearby soil model points…" : "No soil model estimate was found at or near these coordinates. Use field-test values if available."}</p>
+              <p>{soilLoading ? "Checking regional and nearby soil model points…" : soilError ? "Regional soil data could not be loaded. See the notice above or enter field-test values." : "No soil model estimate was found at or near these coordinates. Use field-test values if available."}</p>
               {!soilLoading && <button className="text-button" type="button" onClick={() => refreshSoil()}>Try again <ChevronRight size={14} /></button>}
             </div>
           )}
           <div className="soil-test-block">
             <div className="soil-test-heading"><div><strong>Use your soil-test results</strong><small>Optional: these values take priority over the regional model.</small></div><span>FIELD / LAB</span></div>
             <div className="soil-inputs">
-              <Field label="Soil pH" value={profile.soilPh} onChange={updateField("soilPh")} type="number" min="0" max="14" step="0.1" placeholder={soil?.ph === null || soil?.ph === undefined ? "Add test result" : `Model ${fmt(soil.ph)}`} />
+              <Field label="Soil pH" value={profile.soilPh} onChange={updateField("soilPh")} type="number" min="0" max="14" step="0.1" placeholder={currentSoil?.ph === null || currentSoil?.ph === undefined ? "Add test result" : `Model ${fmt(currentSoil.ph)}`} />
               <Field label="Nitrogen (N)" value={profile.nitrogen} onChange={updateField("nitrogen")} type="number" min="0" step="any" suffix="kg/ha" placeholder="Optional" />
               <Field label="Phosphorus (P)" value={profile.phosphorus} onChange={updateField("phosphorus")} type="number" min="0" step="any" suffix="kg/ha" placeholder="Optional" />
               <Field label="Potassium (K)" value={profile.potassium} onChange={updateField("potassium")} type="number" min="0" step="any" suffix="kg/ha" placeholder="Optional" />
@@ -1023,14 +1023,25 @@ function PlantHealthChecker() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [otherSymptoms, setOtherSymptoms] = useState("");
   const [checked, setChecked] = useState(false);
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState("");
+  const [imageAnalysis, setImageAnalysis] = useState(null);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState("");
   const symptomOptions = HEALTH_CHECKS[crop];
   const findings = symptomOptions.filter((option) => selectedIds.includes(option.id));
+
+  useEffect(() => {
+    if (!imagePreviewUrl) return undefined;
+    return () => URL.revokeObjectURL(imagePreviewUrl);
+  }, [imagePreviewUrl]);
 
   function chooseCrop(event) {
     setCrop(event.target.value);
     setSelectedIds([]);
     setOtherSymptoms("");
     setChecked(false);
+    setImageAnalysis(null);
   }
 
   function toggleSymptom(id) {
@@ -1038,17 +1049,98 @@ function PlantHealthChecker() {
       ? current.filter((selectedId) => selectedId !== id)
       : [...current.filter((selectedId) => selectedId !== "no-visible-symptoms"), id]);
     setChecked(false);
+    setImageAnalysis(null);
   }
 
   function chooseNoSymptoms() {
     setSelectedIds((current) => current.includes("no-visible-symptoms") ? [] : ["no-visible-symptoms"]);
     setChecked(false);
+    setImageAnalysis(null);
   }
 
   function reset() {
     setSelectedIds([]);
     setOtherSymptoms("");
     setChecked(false);
+    setImageFile(null);
+    setImagePreviewUrl("");
+    setImageAnalysis(null);
+    setImageError("");
+  }
+
+  function chooseImage(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setImageError("Choose a JPEG, PNG or WebP photo.");
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setImageError("The photo must be 6 MB or smaller.");
+      return;
+    }
+
+    setImageFile(file);
+    setImagePreviewUrl(URL.createObjectURL(file));
+    setImageAnalysis(null);
+    setImageError("");
+  }
+
+  async function analyzeImage() {
+    if (!imageFile || imageLoading) return;
+    setImageLoading(true);
+    setImageAnalysis(null);
+    setImageError("");
+    try {
+      const imageDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string"
+          ? resolve(reader.result)
+          : reject(new Error("Could not read the selected photo."));
+        reader.onerror = () => reject(new Error("Could not read the selected photo."));
+        reader.readAsDataURL(imageFile);
+      });
+      const response = await fetch("/api/plant-health/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageDataUrl,
+          crop,
+          symptoms: findings.map((finding) => finding.label),
+          notes: otherSymptoms.trim(),
+        }),
+      });
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error("Photo-analysis API is unavailable. Stop and restart the preview server, then try again.");
+        }
+        const contentType = response.headers.get("content-type") || "";
+        let errorMessage = `Photo analysis failed (HTTP ${response.status}).`;
+        if (contentType.includes("application/json")) {
+          const errorResult = await response.json();
+          errorMessage = errorResult.error || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        throw new Error("Photo-analysis server did not return JSON. Check the server setup.");
+      }
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("Photo-analysis server returned an invalid response. Try again.");
+      }
+      setImageAnalysis(result.assessment);
+    } catch (error) {
+      setImageError(error.message || "Photo analysis could not be completed. Try again.");
+    } finally {
+      setImageLoading(false);
+    }
   }
 
   return (
@@ -1056,8 +1148,8 @@ function PlantHealthChecker() {
       <div className="health-check-header">
         <div>
           <span className="eyebrow">OPTIONAL / PLANT HEALTH</span>
-          <h2 id="health-check-heading">Check visible plant symptoms</h2>
-          <p>Choose the crop and symptoms you see to get possible issues and safe first steps.</p>
+          <h2 id="health-check-heading">Check plant health from a photo</h2>
+          <p>Upload a clear crop photo for an AI-assisted assessment, or screen symptoms manually.</p>
         </div>
         <div className="health-icon"><Leaf size={22} /></div>
       </div>
@@ -1066,10 +1158,37 @@ function PlantHealthChecker() {
         <div className="health-inputs">
           <label className="form-field health-crop-select">
             <span>Crop being checked</span>
-            <select value={crop} onChange={chooseCrop}>
+            <select value={crop} onChange={chooseCrop} disabled={imageLoading}>
               {Object.keys(HEALTH_CHECKS).map((cropName) => <option key={cropName}>{cropName}</option>)}
             </select>
           </label>
+
+          <div className="plant-photo-field">
+            <span className="plant-photo-label">Plant photo</span>
+            <label className="plant-photo-picker">
+              <ImagePlus size={18} />
+              <span><strong>{imageFile ? "Choose a different photo" : "Choose a photo"}</strong><small>Camera, gallery or downloaded image · JPEG, PNG or WebP · up to 6 MB</small></span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={chooseImage} disabled={imageLoading} />
+            </label>
+            {imagePreviewUrl && (
+              <div className="plant-photo-preview">
+                <img src={imagePreviewUrl} alt="Selected crop for plant health analysis" />
+                <div><strong>{imageFile?.name}</strong><small>Preview stays in this browser until you request analysis.</small></div>
+                <button type="button" className="photo-remove" onClick={() => {
+                  setImageFile(null);
+                  setImagePreviewUrl("");
+                  setImageAnalysis(null);
+                  setImageError("");
+                }} aria-label="Remove selected plant photo" disabled={imageLoading}><Trash2 size={15} /></button>
+              </div>
+            )}
+            {imageError && <p className="plant-photo-error" role="alert">{imageError}</p>}
+            <button type="button" className="button button-health photo-analyze-button" onClick={analyzeImage} disabled={!imageFile || imageLoading}>
+              {imageLoading ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}
+              {imageLoading ? "Analyzing photo…" : "Analyze photo"}
+            </button>
+            <small className="photo-privacy-note">When you click Analyze, the photo and selected crop are sent to OpenAI. API usage may incur charges; the app does not save the photo.</small>
+          </div>
 
           <fieldset className="symptom-fieldset">
             <legend>Which symptoms are present?</legend>
@@ -1102,6 +1221,7 @@ function PlantHealthChecker() {
               onChange={(event) => {
                 setOtherSymptoms(event.target.value);
                 setChecked(false);
+                setImageAnalysis(null);
               }}
               rows={2}
               maxLength={500}
@@ -1109,29 +1229,58 @@ function PlantHealthChecker() {
             />
           </label>
           <div className="health-actions">
-            <button type="button" className="button button-health" onClick={() => setChecked(true)} disabled={!selectedIds.length && !otherSymptoms.trim()}>
+            <button type="button" className="button button-health" onClick={() => setChecked(true)} disabled={(!selectedIds.length && !otherSymptoms.trim()) || imageLoading}>
               <Activity size={15} /> Review symptoms
             </button>
-            <button type="button" className="health-clear" onClick={reset} disabled={!selectedIds.length && !otherSymptoms}>
+            <button type="button" className="health-clear" onClick={reset} disabled={imageLoading || (!selectedIds.length && !otherSymptoms && !imageFile && !imageAnalysis && !imageError)}>
               Clear
             </button>
           </div>
         </div>
 
         <div className="health-results" aria-live="polite">
-          {!checked ? (
+          {imageLoading && (
+            <div className="photo-analysis-loading" role="status"><LoaderCircle size={21} className="spin" /><strong>Reviewing visible plant details…</strong><p>This can take a few seconds. Keep this page open.</p></div>
+          )}
+          {imageAnalysis && (
+            <article className="photo-analysis-result">
+              <div className="health-result-heading">
+                <span className="health-result-status"><Leaf size={14} /> PHOTO ASSESSMENT</span>
+                <small>{imageAnalysis.confidence} visual confidence</small>
+              </div>
+              <p className="photo-assessment-summary">{imageAnalysis.summary}</p>
+              <p className="photo-assessment-crop"><strong>Crop:</strong> {imageAnalysis.crop}</p>
+              {imageAnalysis.imageQuality && <p className="photo-image-quality"><strong>Image quality:</strong> {imageAnalysis.imageQuality}</p>}
+              {!imageAnalysis.isPlant ? (
+                <p className="photo-no-issues">No plant assessment is available for this image.</p>
+              ) : imageAnalysis.possibleIssues?.length ? (
+                <div className="health-finding-list">
+                  {imageAnalysis.possibleIssues.map((issue, index) => (
+                    <article className="health-finding" key={`${issue.name}-${index}`}>
+                      <div className="finding-title"><div><span className="finding-category">{issue.likelihood} match</span><h3>{issue.name}</h3></div><AlertTriangle size={17} /></div>
+                      <p className="finding-symptom"><strong>Visible signs:</strong> {issue.signs}</p>
+                      {issue.actions?.length > 0 && <div className="finding-remedy"><strong>Safer first steps</strong><ul>{issue.actions.map((action, actionIndex) => <li key={actionIndex}>{action}</li>)}</ul></div>}
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="photo-no-issues">No specific disease or pest pattern could be identified from this image.</p>}
+              {imageAnalysis.seekHelp && <p className="photo-seek-help"><strong>When to get local help:</strong> {imageAnalysis.seekHelp}</p>}
+            </article>
+          )}
+          {!imageAnalysis && !imageLoading && !checked && (
             <div className="health-empty">
-              <span><Activity size={19} /></span>
-              <strong>Symptom screening</strong>
-              <p>This does not upload a photo or confirm a disease. Start by selecting the closest visible symptoms.</p>
+              <span><ImagePlus size={19} /></span>
+              <strong>Photo and symptom screening</strong>
+              <p>Choose a plant photo to request AI-assisted visual screening. You can also select symptoms for the rule-based check.</p>
             </div>
-          ) : selectedIds.includes("no-visible-symptoms") ? (
+          )}
+          {checked && selectedIds.includes("no-visible-symptoms") ? (
             <div className="health-no-match">
               <CheckCircle2 size={20} />
               <strong>No visible symptoms reported</strong>
               <p>No treatment is suggested by this check. Continue routine field scouting and recheck if new symptoms appear.</p>
             </div>
-          ) : findings.length ? (
+          ) : checked && findings.length ? (
             <div className="health-finding-list">
               <div className="health-result-heading">
                 <span className="health-result-status"><AlertTriangle size={14} /> POSSIBLE MATCHES</span>
@@ -1149,19 +1298,19 @@ function PlantHealthChecker() {
               ))}
               {otherSymptoms.trim() && <div className="other-symptoms-note"><strong>Additional note:</strong> {otherSymptoms.trim()} This detail is not automatically diagnosed; include it when asking an extension officer.</div>}
             </div>
-          ) : (
+          ) : checked ? (
             <div className="health-no-match">
               <CheckCircle2 size={20} />
               <strong>No listed pattern selected</strong>
               <p>{otherSymptoms.trim() ? "The extra symptoms you described are not matched automatically. Record photos and ask your local KVK / agriculture officer to inspect the crop." : "Choose one or more visible symptoms to see possible matches."}</p>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
       <div className="health-disclaimer">
         <AlertTriangle size={14} />
-        <span>Symptoms overlap across diseases, pests and water / nutrient stress. These are possible matches, not a confirmed diagnosis. The remedies are general first steps, not a pesticide prescription; confirm the cause and local treatment with TNAU / KVK before applying anything.</span>
+        <span>AI photo results and symptom matches are preliminary possibilities, not a confirmed diagnosis. Image quality, crop stage and lookalike symptoms can affect results. Follow low-risk steps only and confirm serious or spreading problems with TNAU / KVK; no pesticide prescription is provided.</span>
         <a href="https://agritech.tnau.ac.in/" target="_blank" rel="noreferrer">TNAU Agritech <ExternalLink size={11} /></a>
       </div>
     </section>

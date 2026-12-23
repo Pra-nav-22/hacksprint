@@ -1765,6 +1765,143 @@ body {
   max-width: 360px;
 }
 
+.plant-photo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plant-photo-label {
+  color: #53675a;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.plant-photo-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px 12px;
+  border: 1px dashed #9cbd98;
+  border-radius: 8px;
+  color: #36784b;
+  background: #f7fbf2;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.plant-photo-picker:hover,
+.plant-photo-picker:focus-within {
+  border-color: #4a925b;
+  background: #f0f8e9;
+}
+
+.plant-photo-picker > span,
+.plant-photo-preview > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.plant-photo-picker strong {
+  color: #315641;
+  font-size: 10px;
+}
+
+.plant-photo-picker small,
+.plant-photo-preview small,
+.photo-privacy-note {
+  color: #819087;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.plant-photo-picker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.plant-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #e1eadc;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.plant-photo-preview img {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.plant-photo-preview > div {
+  flex: 1;
+}
+
+.plant-photo-preview strong {
+  overflow: hidden;
+  color: #315641;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-remove {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: #8a6253;
+  background: #fbf1ed;
+  cursor: pointer;
+}
+
+.photo-remove:hover:not(:disabled) {
+  color: #9e3828;
+  background: #f8e5de;
+}
+
+.photo-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.photo-analyze-button {
+  align-self: flex-start;
+}
+
+.photo-analyze-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.photo-privacy-note {
+  margin-top: -3px;
+}
+
+.plant-photo-error {
+  margin: 0;
+  color: #a53d2c;
+  font-size: 10px;
+}
+
 .symptom-fieldset {
   min-width: 0;
   margin: 0;
@@ -1958,6 +2095,68 @@ body {
 .health-result-heading small {
   color: #89968c;
   font-size: 8px;
+}
+
+.photo-analysis-loading {
+  display: flex;
+  min-height: 150px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #3d7c4c;
+  text-align: center;
+}
+
+.photo-analysis-loading strong {
+  color: #315641;
+  font-size: 11px;
+}
+
+.photo-analysis-loading p {
+  margin: 0;
+  color: #819087;
+  font-size: 9px;
+}
+
+.photo-assessment-summary,
+.photo-assessment-crop,
+.photo-image-quality,
+.photo-seek-help,
+.photo-no-issues {
+  margin: 8px 0;
+  color: #627568;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.photo-assessment-summary {
+  color: #365b40;
+}
+
+.photo-assessment-crop strong,
+.photo-image-quality strong,
+.photo-seek-help strong {
+  color: #4b6652;
+}
+
+.photo-no-issues,
+.photo-seek-help {
+  padding: 9px;
+  border-radius: 6px;
+  background: #f0f7ea;
+}
+
+.finding-remedy ul {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  color: #647a69;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.finding-remedy li + li {
+  margin-top: 3px;
 }
 
 .health-finding-list {

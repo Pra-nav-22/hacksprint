@@ -30,8 +30,9 @@ crop report.
   groundnut, paddy, chilli and bhendi, including reported varieties and
   nutrient schedules
 - Environmental risk notes and local agronomy follow-up guidance
-- Optional crop symptom screening with possible disease / pest patterns and
-  low-risk first steps
+- Optional plant-photo screening through the OpenAI vision API, with possible
+  disease / pest matches, image-quality notes and cautious first steps
+- Manual symptom screening as a separate fallback
 - Responsive dashboard for desktop and mobile browsers
 
 ## Technologies Used
@@ -41,6 +42,7 @@ crop report.
 - Icons: Lucide React
 - Weather data: Open-Meteo Forecast API
 - Regional soil data: ISRIC SoilGrids REST API
+- Photo analysis: OpenAI Responses API (server-side)
 - Package manager: npm
 - Browser persistence: localStorage
 
@@ -74,10 +76,25 @@ The field assessment can still run when soil or weather data is unavailable;
 it identifies those data gaps as limitations rather than treating missing
 measurements as confirmed safe conditions.
 
-The optional plant-health checker matches selected visible symptoms to
-possible issues; it does not analyze images or confirm a diagnosis. Suggested
+The optional plant-health checker accepts JPEG, PNG and WebP photos up to
+6 MB. The photo is sent to OpenAI only after the user selects **Analyze photo**;
+the application does not store it. Provider data handling follows the OpenAI
+API terms and usage may incur OpenAI charges. Do not upload sensitive images.
+Photo results and manually matched
+symptoms are preliminary possibilities, not confirmed diagnoses. Suggested
 first steps are general, non-chemical guidance. Confirm the cause and any
 treatment with a qualified local agriculture professional before use.
+Image analysis requires an OpenAI API key configured on the server; never put
+the key in frontend code or commit it to the repository. The default vision
+model is `gpt-4o-mini`; set `OPENAI_VISION_MODEL` on the server to override it.
+Create the key in the account owner's [OpenAI Platform API keys](https://platform.openai.com/api-keys)
+page and ensure that API usage is enabled for its project. For local setup,
+copy `.env.example` to `.env` and add the key there; `.env` is ignored by Git.
+If analysis reports HTTP 429, check the API project's billing, credits, spending
+limits and rate limits. A ChatGPT subscription does not include API credits.
+The API applies a basic in-memory limit of 10 photo checks per minute per
+connection. For a public deployment, also configure rate limiting at the
+hosting platform or trusted reverse proxy.
 
 The regional crop guidance and values above are transcribed from the
 user-supplied "TNAU Crop Details - Sathyamangalam / Erode GPS & Altitude
@@ -106,22 +123,46 @@ Team ID: 50
    ```powershell
    npm install
    ```
-3. Start the development server:
+3. Configure the key locally if photo analysis is needed:
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   notepad .env
+   ```
+   Add `OPENAI_API_KEY=<your key>` to `.env`. Never share or commit this file.
+4. Start the development server:
    ```powershell
    npm run dev
    ```
-4. Open the local address printed in the terminal, usually
+5. Open the local address printed in the terminal, usually
    `http://localhost:5173/`.
+
+The development server handles the photo-analysis API through Vite. For a
+production-style run, build the app and start the included Node server:
+
+```powershell
+npm run build
+npm run start
+```
+
+The production server serves the built dashboard and the `/api/plant-health/analyze`
+endpoint on port `3000` (or the port in `PORT`). Keep `OPENAI_API_KEY` in the
+hosting provider's server-side secret settings.
+Use `npm run preview` for a production-style local preview that builds the app
+and starts the dashboard and photo-analysis API together on port `4173`. Stop
+any older preview process first. The server logs a warning when the key is
+missing; photo analysis will return a configuration error until the key is set.
 
 To validate the source:
 
 ```powershell
 npm run lint
+npm test
 ```
 
-To create and preview a production build:
+To create and preview a production build (set the key in the same terminal):
 
 ```powershell
-npm run build
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
 npm run preview
 ```
